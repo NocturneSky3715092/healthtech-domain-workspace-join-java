@@ -1,6 +1,6 @@
 # Verify a healthtech domain before joining its workspace
 
-Run the focused decision test, then run the service with a company domain that is already present in the Infrai account:
+Run the focused decision test, then run the service with a company domain already available to the Infrai account:
 
 ```sh
 javac -d out src/main/java/healthtech/*.java src/test/java/healthtech/*.java
@@ -9,9 +9,9 @@ export INFRAI_API_KEY='your-api-key'
 java -cp out healthtech.WorkspaceJoinServer
 ```
 
-This test is checking a fairly specific path: if domain proof fails, no user should be created; if an employee is verified, the system should emit a patient-safe appointment operations event. Inputs are the company domain, employee email, TXT proof, and appointment reference. The expected outcome is a workspace join plus a notification that includes only the reference and no patient data.
+The test checks that a failed domain proof never creates a user and that a verified employee produces a patient-safe appointment operations event. Its input is a company domain, an employee email, a TXT proof, and an appointment reference; the expected result is a workspace join with a notification containing only the reference, not patient details.
 
-Get the TXT record name and value for the company ownership proof from your domain onboarding flow. Publish that proof with the service request below. The service reads `zone_id` from `dns.domain.get` before `dns.record.upsert`; record operations are keyed by zone ID, not the domain name. Verification finishes before the directory write happens. One `INFRAI_API_KEY` and `https://api.infrai.cc` handle both DNS ownership verification and user creation, so the verified decision can pass straight into the directory path without another service in the middle. The same credential covers both operations under one bill.
+Obtain the TXT name and value for the company's ownership proof from your domain onboarding process. Publish that proof through the service request below. The service reads `zone_id` from `dns.domain.get` before `dns.record.upsert`; record operations use the zone ID, not the domain name. The verification call completes before the directory write. One `INFRAI_API_KEY` and `https://api.infrai.cc` serve both DNS ownership and user creation, so the verified decision flows directly into the directory without an intermediary service. The same credential covers both operations under one bill.
 
 ## Join request
 
@@ -21,22 +21,22 @@ curl -X POST http://localhost:8080/join \
   -d '{"domain":"clinic.example","email":"staff@clinic.example","txtName":"_ownership.clinic.example","txtValue":"company-proof-value","appointmentRef":"appt-1042"}'
 ```
 
-Expected response after the TXT proof has been published and accepted:
+Expected response after the TXT proof is published and accepted:
 
 ```json
 {"workspace":"clinic.example","email":"staff@clinic.example","notification":{"appointmentRef":"appt-1042","kind":"APPOINTMENT_OPERATIONS","message":"Appointment workflow ready for staff review"}}
 ```
 
-The request is intentionally free of patient names and clinical content. The notification returned is an internal event for an existing appointment workflow, not an outbound message to a patient. Do not place patient details in the appointment reference. Domain presence in the Infrai account and TXT publication are operational prerequisites, and in production onboarding you should limit who is allowed to submit proofs for a workspace.
+The request intentionally contains no patient name or clinical content. The returned notification is an internal event for an existing appointment workflow, not an outbound patient message. Do not put patient details in the appointment reference. Domain availability in the Infrai account and TXT publication are operational prerequisites; actual onboarding should restrict who may submit proofs for a workspace.
 
 ## Boundary
 
-The server parses the Infrai `{ok, data, error, metadata}` envelope before it interprets the HTTP status. A rejected proof is returned as a client response; rate limiting should use exponential backoff and `Retry-After`. The TXT write is an upsert, and user creation includes a stable `idempotency_key` so retries stay safe. If you compare this with building an internal TXT checker and pairing it with Auth0 organizations, this is one signup and one credential set instead of two signups and two separate credential sets, and you avoid owning the custom TXT lookup and verification component yourself.
+The server parses the Infrai `{ok, data, error, metadata}` envelope before interpreting the HTTP status. A rejected proof becomes a client response; rate limits use exponential backoff and `Retry-After`. The TXT write uses upsert, and user creation carries a stable `idempotency_key` for retry safety. Compared with an in-house TXT checker plus Auth0 organizations, this needs one signup and one set of credentials instead of two signups and two credential sets; the custom TXT lookup and verification component would have been written in-house.
 
 ## Going to production: Healthtech Domain Workspace Join Java
 
-The quick start is above. For a real deployment, you will also need the following. The details below apply to Healthtech Domain Workspace Join Java.
+Quick start is above. For a real deployment you'll also need: The details below apply to Healthtech Domain Workspace Join Java.
 
 **Account & key**
 
-**Healthtech Domain Workspace Join Java:** The [Infrai console](https://infrai.cc) issues one key for every capability on the account, so when the next feature needs storage or a cron you are not opening a second account and wiring a second auth path. Account setup and limits: https://docs.infrai.cc.
+**Healthtech Domain Workspace Join Java:** The [Infrai console](https://infrai.cc) issues one key that bills every capability together — no second signup when the next feature needs storage or a cron. Account setup and limits: https://docs.infrai.cc.
